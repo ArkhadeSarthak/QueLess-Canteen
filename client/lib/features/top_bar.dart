@@ -1,9 +1,8 @@
-// import 'package:queue_less/services/auth_services.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:queue_less/services/token_services.dart';
 import 'package:queue_less/theme/app_colors.dart';
 import 'package:queue_less/theme/app_strings.dart';
-import 'package:flutter/material.dart';
 
 class TopBar extends StatefulWidget {
   const TopBar({super.key});
@@ -16,7 +15,8 @@ class _TopBarState extends State<TopBar> {
   Map<String, dynamic>? user;
 
   Future<void> getMe() async {
-    Map<String, dynamic>? userJson = await getUserJson();
+    final userJson = await getUserJson();
+    if (!mounted) return;
     setState(() {
       user = userJson;
     });
@@ -30,66 +30,113 @@ class _TopBarState extends State<TopBar> {
 
   @override
   Widget build(BuildContext context) {
+    final userName = user?["name"]?.toString() ?? "User";
+    final initial = userName.isNotEmpty ? userName[0].toUpperCase() : "U";
+
     return Row(
       children: [
-        Image(
-          image: AssetImage("assets/images/logo.png"),
-          height: 30,
-          width: 30,
-          fit: BoxFit.cover,
-        ),
-        SizedBox(width: 10),
-        ShaderMask(
-          shaderCallback: (bounds) {
-            return LinearGradient(
-              colors: [AppColors.black, AppColors.lightGreen, AppColors.green],
-            ).createShader(bounds);
-          },
-          child: Text(
-            AppStrings.logo,
-            style: GoogleFonts.dancingScript(
-              fontSize: 24,
-              fontWeight: FontWeight.w900,
-              color: AppColors.white,
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppColors.lightMint,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Image.asset(
+            "assets/images/logo.png",
+            height: 24,
+            width: 24,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) => const Icon(
+              Icons.restaurant,
+              size: 22,
+              color: AppColors.deepGreen,
             ),
           ),
         ),
-        Spacer(),
-        // IconButton(
-        //   onPressed: () {},
-        //   icon: Icon(Icons.notifications_outlined, color: AppColors.darkGreen),
-        // ),
-        SizedBox(width: 10),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Text(
+                  AppStrings.logo,
+                  style: GoogleFonts.outfit(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(
+                    color: AppColors.orange,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              "Smart Campus Dining",
+              style: GoogleFonts.outfit(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
         GestureDetector(
           onTap: () {
             Scaffold.of(context).openEndDrawer();
           },
-          child: ClipOval(
-            child: user?["profile_image"] != null
-                ? Image(
-                    image: NetworkImage(user?["profile_image"] ?? ""),
-                    height: 35,
-                    width: 35,
-                    fit: BoxFit.cover,
-                  )
-                : Container(
-                    height: 35,
-                    width: 35,
-                    decoration: BoxDecoration(color: AppColors.badgeBack),
-                    child: Center(
-                      child: Text(
-                        user?["name"].substring(0, 1) ?? "",
-                        style: GoogleFonts.outfit(
-                          color: AppColors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  ),
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.emerald, width: 2),
+            ),
+            child: ClipOval(
+              child: (user?["profile_image"] != null &&
+                      user!["profile_image"].toString().isNotEmpty)
+                  ? Image.network(
+                      user!["profile_image"],
+                      height: 36,
+                      width: 36,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => _buildAvatarFallback(initial),
+                    )
+                  : _buildAvatarFallback(initial),
+            ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildAvatarFallback(String initial) {
+    return Container(
+      height: 36,
+      width: 36,
+      decoration: const BoxDecoration(
+        color: AppColors.deepGreen,
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: Text(
+          initial,
+          style: GoogleFonts.outfit(
+            color: AppColors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
+          ),
+        ),
+      ),
     );
   }
 }

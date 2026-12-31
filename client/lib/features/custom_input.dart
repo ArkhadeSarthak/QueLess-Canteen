@@ -23,6 +23,7 @@ class CustomInput extends StatelessWidget {
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? formatter;
   final FocusNode? focusNode;
+
   const CustomInput({
     super.key,
     this.controller,
@@ -40,14 +41,16 @@ class CustomInput extends StatelessWidget {
     this.obsecure,
     this.onChanged,
     this.maxLength,
-    this.maxLines,
+    this.maxLines = 1,
     this.keyboardType,
     this.formatter,
-    this.focusNode
+    this.focusNode,
   });
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(borderRadius ?? 14);
+
     return TextFormField(
       controller: controller,
       autovalidateMode: autovalidateMode ?? AutovalidateMode.onUserInteraction,
@@ -58,7 +61,7 @@ class CustomInput extends StatelessWidget {
       style: GoogleFonts.outfit(
         fontSize: fontsize ?? 14,
         fontWeight: FontWeight.w500,
-        color: color ?? AppColors.darkGreen,
+        color: color ?? AppColors.textPrimary,
       ),
       keyboardType: keyboardType,
       inputFormatters: formatter,
@@ -67,44 +70,44 @@ class CustomInput extends StatelessWidget {
       decoration: InputDecoration(
         enabled: enabled ?? true,
         filled: true,
-        fillColor: backColor ?? AppColors.white,
+        fillColor: backColor ?? AppColors.surface,
         isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderSide: BorderSide(color: backColor ?? AppColors.white),
-          borderRadius: BorderRadius.circular(borderRadius ?? 10),
+          borderSide: const BorderSide(color: AppColors.border, width: 1),
+          borderRadius: radius,
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: backColor ?? AppColors.white),
-          borderRadius: BorderRadius.circular(borderRadius ?? 10),
+          borderSide: const BorderSide(color: AppColors.border, width: 1),
+          borderRadius: radius,
         ),
         errorBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: backColor ?? AppColors.white),
-          borderRadius: BorderRadius.circular(borderRadius ?? 10),
+          borderSide: const BorderSide(color: AppColors.error, width: 1),
+          borderRadius: radius,
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: backColor ?? AppColors.white),
-          borderRadius: BorderRadius.circular(borderRadius ?? 10),
+          borderSide: const BorderSide(color: AppColors.deepGreen, width: 1.5),
+          borderRadius: radius,
         ),
         disabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: backColor ?? AppColors.white),
-          borderRadius: BorderRadius.circular(borderRadius ?? 10),
+          borderSide: BorderSide(color: AppColors.border.withValues(alpha: 0.5), width: 1),
+          borderRadius: radius,
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: backColor ?? AppColors.white),
-          borderRadius: BorderRadius.circular(borderRadius ?? 10),
+          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+          borderRadius: radius,
         ),
         prefixIcon: prefixIcon != null
-            ? Icon(prefixIcon, color: AppColors.secondaryGreen, size: 18)
+            ? Icon(prefixIcon, color: AppColors.deepGreen, size: 20)
             : null,
+        suffixIcon: suffixIcon,
         hintText: hintText ?? "",
         hintStyle: GoogleFonts.outfit(
-          color: color ?? AppColors.darkGreen,
-          fontSize: fontsize ?? 12,
+          fontSize: fontsize ?? 14,
+          color: AppColors.textMuted,
+          fontWeight: FontWeight.w400,
         ),
-        suffixIcon: suffixIcon,
-        counterText: "",
       ),
-      validator: validator,
     );
   }
 }

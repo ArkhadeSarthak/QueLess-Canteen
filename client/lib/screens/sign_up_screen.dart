@@ -1,11 +1,9 @@
-import 'package:flutter_modern_animated_loader/flutter_animated_loader.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:queue_less/features/custom_input.dart';
 import 'package:queue_less/services/auth_services.dart';
 import 'package:queue_less/theme/app_colors.dart';
-import 'package:queue_less/theme/app_strings.dart';
-import 'package:flutter/material.dart';
-import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -15,420 +13,280 @@ class SignUpScreen extends StatefulWidget {
 }
 
 class _SignUpScreenState extends State<SignUpScreen> {
-  bool _obsecureText = true;
-  bool _isChecked = false;
-  bool _isMatched = false;
-
-  void changeObsecure() {
-    setState(() {
-      _obsecureText = !_obsecureText;
-    });
-  }
-
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _idController = TextEditingController();
+  final TextEditingController _rollNoController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController =
-      TextEditingController();
-  final _formkey = GlobalKey<FormState>();
-
-  void _checkIsMatched() {
-    if (_passwordController.text.trim() ==
-        _confirmPasswordController.text.trim()) {
-      setState(() {
-        _isMatched = true;
-      });
-    } else {
-      setState(() {
-        _isMatched = false;
-      });
-    }
-  }
-
-  bool _isDisabled = true;
-
-  void _checkIsDisabled() {
-    if (_formkey.currentState!.validate()) {
-      if (_isMatched) {
-        setState(() {
-          _isDisabled = false;
-        });
-      } else {
-        setState(() {
-          _isDisabled = true;
-        });
-      }
-    } else {
-      setState(() {
-        _isDisabled = true;
-      });
-    }
-  }
-
-  bool _isLoading = false;
+  final TextEditingController _confirmPasswordController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final AuthServices _authServices = AuthServices();
-  Future<void> signUp() async {
-    if (!await InternetConnection().hasInternetAccess) {
+
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _rollNoController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSignUp() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_passwordController.text.trim() != _confirmPasswordController.text.trim()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Not connected to internet",
-            style: GoogleFonts.outfit(color: AppColors.white),
-          ),
-          backgroundColor: AppColors.redOrange,
+        const SnackBar(
+          content: Text("Passwords do not match"),
+          backgroundColor: AppColors.error,
         ),
       );
       return;
     }
-    setState(() {
-      _isLoading = true;
-    });
+
+    if (!await InternetConnection().hasInternetAccess) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("No internet connection"),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
     try {
-      _authServices.createUser(
+      if (!mounted) return;
+      await _authServices.createUser(
         context: context,
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
-        rollNo: _idController.text.trim(),
+        rollNo: _rollNoController.text.trim(),
         password: _passwordController.text.trim(),
       );
     } catch (e) {
-      throw Exception('Failed to create user : $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Registration error: $e"),
+          backgroundColor: AppColors.error,
+        ),
+      );
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.secondaryBackground,
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 30, horizontal: 20),
-          child: SafeArea(
-            child: Form(
-              key: _formkey,
-              child: Column(
-                children: [
-                  SizedBox(height: 20),
-                  Image(
-                    image: AssetImage("assets/images/skip_wait.png"),
-                    height: 120,
-                    width: 120,
-                    fit: BoxFit.cover,
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(
+          "Student Registration",
+          style: GoogleFonts.outfit(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  "Join QueueLess",
+                  style: GoogleFonts.outfit(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.4,
                   ),
-                  Row(
-                    children: [
-                      Text(
-                        "Create your account",
-                        style: GoogleFonts.outfit(
-                          color: AppColors.black,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(width: 5),
-                      Text("🎓"),
-                    ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  "Create your campus account to order ahead from any university canteen",
+                  style: GoogleFonts.outfit(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
                   ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      "Join ${AppStrings.logo} to order food ahead and collect with zero wating between lectures.",
-                      style: GoogleFonts.outfit(
-                        color: AppColors.darkGreen,
-                        fontSize: 14,
-                      ),
+                ),
+                const SizedBox(height: 24),
+
+                // Name
+                _buildFieldLabel("Full Name"),
+                CustomInput(
+                  controller: _nameController,
+                  hintText: "e.g. Alex Johnson",
+                  prefixIcon: Icons.person_outline_rounded,
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? "Enter your full name" : null,
+                ),
+                const SizedBox(height: 14),
+
+                // Roll No
+                _buildFieldLabel("Student Roll Number / Campus ID"),
+                CustomInput(
+                  controller: _rollNoController,
+                  hintText: "e.g. 21BCSE102",
+                  prefixIcon: Icons.badge_outlined,
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? "Enter your roll number" : null,
+                ),
+                const SizedBox(height: 14),
+
+                // Email
+                _buildFieldLabel("Campus Email Address"),
+                CustomInput(
+                  controller: _emailController,
+                  hintText: "student@university.edu",
+                  prefixIcon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return "Enter your email";
+                    if (!v.contains("@") || !v.contains(".")) {
+                      return "Enter a valid email address";
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+
+                // Password
+                _buildFieldLabel("Password (min 6 characters)"),
+                CustomInput(
+                  controller: _passwordController,
+                  hintText: "Create a secure password",
+                  prefixIcon: Icons.lock_outline_rounded,
+                  obsecure: _obscurePassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: AppColors.textSecondary,
+                      size: 20,
                     ),
-                  ),
-                  SizedBox(height: 25),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      "Full Name",
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 5),
-                  CustomInput(
-                    controller: _nameController,
-                    onChanged: (value) => _checkIsDisabled(),
-                    prefixIcon: Icons.person_2_outlined,
-                    hintText: "Student Name",
-                    maxLines: 1,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter name";
-                      }
-                      return null;
+                    onPressed: () {
+                      setState(() => _obscurePassword = !_obscurePassword);
                     },
                   ),
-                  SizedBox(height: 15),
-                  Row(
-                    children: [
-                      Text(
-                        "Student Email Id",
-                        style: GoogleFonts.outfit(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.darkGreen,
-                        ),
-                      ),
-                      Spacer(),
-                      Icon(
-                        Icons.verified_outlined,
-                        color: AppColors.secondaryGreen,
-                        size: 14,
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        "Verified Domain",
-                        style: GoogleFonts.outfit(
-                          color: AppColors.secondaryGreen,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 5),
-                  CustomInput(
-                    controller: _emailController,
-                    onChanged: (value) => _checkIsDisabled(),
-                    prefixIcon: Icons.email_outlined,
-                    hintText: "student@college.edu",
-                    maxLines: 1,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "please enter email";
-                      }
-                      if (!value.contains("@") || !value.contains(".")) {
-                        return "please enter valid email";
-                      }
-                      return null;
+                  validator: (v) =>
+                      (v == null || v.length < 6) ? "Minimum 6 characters required" : null,
+                ),
+                const SizedBox(height: 14),
+
+                // Confirm Password
+                _buildFieldLabel("Confirm Password"),
+                CustomInput(
+                  controller: _confirmPasswordController,
+                  hintText: "Repeat your password",
+                  prefixIcon: Icons.lock_reset_rounded,
+                  obsecure: _obscureConfirm,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: AppColors.textSecondary,
+                      size: 20,
+                    ),
+                    onPressed: () {
+                      setState(() => _obscureConfirm = !_obscureConfirm);
                     },
                   ),
-                  SizedBox(height: 15),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      "College Roll No / ID",
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkGreen,
-                      ),
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return "Confirm your password";
+                    if (v != _passwordController.text) {
+                      return "Passwords do not match";
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 24),
+
+                // Submit Button
+                ElevatedButton(
+                  onPressed: _isLoading ? null : _handleSignUp,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.deepGreen,
+                    foregroundColor: AppColors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  SizedBox(height: 5),
-                  CustomInput(
-                    controller: _idController,
-                    onChanged: (value) => _checkIsDisabled(),
-                    prefixIcon: Icons.medical_information_outlined,
-                    hintText: "Roll no / id",
-                    maxLines: 1,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter roll no / id";
-                      }
-                      return null;
-                    },
-                  ),
-                  SizedBox(height: 15),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      "Create Password",
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 5),
-                  CustomInput(
-                    controller: _passwordController,
-                    onChanged: (value) {
-                      _checkIsMatched();
-                      _checkIsDisabled();
-                    },
-                    obsecure: _obsecureText,
-                    maxLines: 1,
-                    prefixIcon: Icons.lock_outline,
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        changeObsecure();
-                      },
-                      icon: Icon(
-                        Icons.visibility_outlined,
-                        color: AppColors.secondaryGreen,
-                        size: 18,
-                      ),
-                    ),
-                    hintText: "Password",
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter password";
-                      }
-                      if (value == value.toLowerCase()) {
-                        return "Please add one capital letter";
-                      }
-                      if (value == value.toUpperCase()) {
-                        return "Please add one small letter";
-                      }
-                      if (value.length < 6) {
-                        return "Password must be atleast 6 char long";
-                      }
-                      return null;
-                    },
-                  ),
-                  SizedBox(height: 15),
-                  SizedBox(
-                    width: double.infinity,
-                    child: Text(
-                      "Confirm Password",
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 5),
-                  CustomInput(
-                    controller: _confirmPasswordController,
-                    onChanged: (value) {
-                      _checkIsMatched();
-                      _checkIsDisabled();
-                    },
-                    maxLines: 1,
-                    obsecure: true,
-                    prefixIcon: Icons.check_box_outlined,
-                    suffixIcon: Icon(
-                      _isMatched ? Icons.verified_outlined : null,
-                      color: AppColors.secondaryGreen,
-                      size: 18,
-                    ),
-                    hintText: "Password",
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter password";
-                      }
-                      return null;
-                    },
-                  ),
-                  SizedBox(height: 5),
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: _isChecked,
-                        onChanged: (value) {
-                          setState(() {
-                            _isChecked = !_isChecked;
-                          });
-                        },
-                        checkColor: AppColors.white,
-                        activeColor: AppColors.darkGreen,
-                      ),
-                      Text(
-                        "I agree to the Campus Dining Terms and \nacknowledge the Privacy Policy.",
-                        style: GoogleFonts.outfit(
-                          color: AppColors.darkGreen,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 10),
-                  if (!_isLoading)
-                    FilledButton(
-                      onPressed: _isDisabled
-                          ? null
-                          : () {
-                              if (_formkey.currentState!.validate()) {
-                                signUp();
-                              }
-                            },
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.symmetric(vertical: 15),
-                        backgroundColor: AppColors.lightGreen,
-                        foregroundColor: AppColors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadiusGeometry.circular(8),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "Create ${AppStrings.logo} Account",
-                            style: GoogleFonts.outfit(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.white,
                           ),
-                          SizedBox(width: 5),
-                          Icon(Icons.arrow_forward, size: 16),
-                        ],
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: null,
-                        style: FilledButton.styleFrom(
-                          padding: EdgeInsets.symmetric(vertical: 7),
-                          backgroundColor: AppColors.darkGreen,
-                          foregroundColor: AppColors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadiusGeometry.circular(8),
-                          ),
-                        ),
-                        child: FlutterAnimatedLoader.horizontalSpin(
-                          color: AppColors.darkGreen,
-                          size: 35,
-                        ),
-                      ),
-                    ),
-                  SizedBox(height: 25),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        "Already have an account",
-                        style: GoogleFonts.outfit(
-                          color: AppColors.deepGreen,
-                          fontSize: 14,
-                        ),
-                      ),
-                      SizedBox(width: 5),
-                      InkWell(
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                        child: Text(
-                          "Sign In",
+                        )
+                      : Text(
+                          "Create Student Account",
                           style: GoogleFonts.outfit(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.deepGreen,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
+                ),
+                const SizedBox(height: 16),
+
+                // Link to Login
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Already have an account?",
+                      style: GoogleFonts.outfit(
+                        fontSize: 14,
+                        color: AppColors.textSecondary,
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(
+                        "Sign In",
+                        style: GoogleFonts.outfit(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.deepGreen,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: GoogleFonts.outfit(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
         ),
       ),
     );

@@ -1,17 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
-
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:queue_less/features/custom_input.dart';
+import 'package:queue_less/services/order_service.dart';
 import 'package:queue_less/services/token_services.dart';
 import 'package:queue_less/services/user_services.dart';
 import 'package:queue_less/theme/app_colors.dart';
-import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_modern_animated_loader/flutter_animated_loader.dart';
-import 'package:http/http.dart' as http;
-import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -22,367 +21,312 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final UserServices _userServices = UserServices();
-  Future<void> logOut() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove("access_token");
-    await prefs.remove("current_user");
-    Navigator.pushReplacementNamed(context, "/login");
-  }
+  final ImagePicker _picker = ImagePicker();
 
-  Map<String, dynamic>? user;
+  Map<String, dynamic>? _user;
+  bool _isEditing = false;
+  bool _isUploading = false;
+  bool _isChangingPassword = false;
 
-  Future<void> getMe() async {
-    Map<String, dynamic>? userJson = await getUserJson();
-    setState(() {
-      user = userJson;
-    });
-  }
-
-  bool isEditing = false;
-  bool isUploading = false;
-  bool _obsecureText = true;
-  bool _obsecureTextNew = true;
-  bool _isMatched = false;
-  bool _isPasswordChanging = false;
-  bool showProfileImage = false;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _rollNoController = TextEditingController();
   final TextEditingController _courseController = TextEditingController();
   final TextEditingController _universityController = TextEditingController();
+
   final TextEditingController _oldPasswordController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController =
-      TextEditingController();
-  final _formkey = GlobalKey<FormState>();
+  final TextEditingController _newPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController = TextEditingController();
 
-  void _checkIsMatched() {
-    if (_passwordController.text.trim() ==
-        _confirmPasswordController.text.trim()) {
-      setState(() {
-        _isMatched = true;
-      });
-    } else {
-      setState(() {
-        _isMatched = false;
-      });
-    }
-  }
+  final _formKey = GlobalKey<FormState>();
+  final _passwordFormKey = GlobalKey<FormState>();
 
-  void changeObsecure() {
-    setState(() {
-      _obsecureText = !_obsecureText;
-    });
-  }
-
-  void startEditing() {
-    setState(() {
-      isEditing = true;
-      _nameController.text = user?["name"];
-      _rollNoController.text = user?["roll_no"];
-      _universityController.text = user?["university"];
-      _courseController.text = user?["course"];
-    });
-  }
-
+  bool _obscureOld = true;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
   XFile? _selectedImage;
 
-  final ImagePicker _picker = ImagePicker();
+  @override
+  void initState() {
+    super.initState();
+    _loadUser();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _rollNoController.dispose();
+    _courseController.dispose();
+    _universityController.dispose();
+    _oldPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadUser() async {
+    final userJson = await getUserJson();
+    if (!mounted) return;
+    setState(() {
+      _user = userJson;
+      _nameController.text = userJson?["name"] ?? "";
+      _rollNoController.text = userJson?["roll_no"] ?? "";
+      _universityController.text = userJson?["university"] ?? "";
+      _courseController.text = userJson?["course"] ?? "";
+    });
+  }
+
+  Future<void> _logOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Log Out?"),
+        content: const Text("Are you sure you want to log out of QueueLess?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Log Out", style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove("access_token");
+    await prefs.remove("current_user");
+
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, "/login", (route) => false);
+  }
 
   Future<void> _pickImage(ImageSource source) async {
-    setState(() {
-      isUploading = true;
-    });
     final XFile? image = await _picker.pickImage(
       source: source,
       imageQuality: 85,
     );
-
     if (image == null || !mounted) return;
 
-    setState(() {
-      _selectedImage = image;
-      isUploading = false;
-    });
+    setState(() => _selectedImage = image);
+    await _uploadProfileImage();
   }
 
-  String? uplodedImageUrl;
+  Future<void> _uploadProfileImage() async {
+    if (_selectedImage == null) return;
 
-  Future<bool> _uploadImage() async {
     if (!await InternetConnection().hasInternetAccess) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Not connected to internet",
-            style: GoogleFonts.outfit(color: AppColors.white),
-          ),
-          backgroundColor: AppColors.redOrange,
+        const SnackBar(
+          content: Text("No internet connection"),
+          backgroundColor: AppColors.error,
         ),
       );
-      return false;
-    }
-    if (_selectedImage == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Please select an image",
-            style: TextStyle(color: AppColors.white),
-          ),
-          backgroundColor: AppColors.lightGreen,
-        ),
-      );
-
-      return false;
+      return;
     }
 
-    setState(() {
-      isUploading = true;
-    });
+    setState(() => _isUploading = true);
 
     try {
-      final url = Uri.parse(
-        "https://queueless-canteen-rho.vercel.app/images/upload",
-      );
-      // final url = Uri.parse("http://10.0.2.2:8000/images/upload");
+      final url = Uri.parse("https://queueless-canteen-rho.vercel.app/images/upload");
       final request = http.MultipartRequest("POST", url);
-
       request.files.add(
         await http.MultipartFile.fromPath("file", _selectedImage!.path),
       );
 
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
-      if (!mounted) return false;
+
+      if (!mounted) return;
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        final imageUrl = data["image_url"];
 
+        if (!mounted) return;
+        await _userServices.updateProfileImage(
+          context: context,
+          id: _user?["id"],
+          imageUrl: imageUrl,
+        );
+
+        if (!mounted) return;
         setState(() {
-          uplodedImageUrl = data["image_url"];
+          _user?["profile_image"] = imageUrl;
+          _selectedImage = null;
         });
 
+        if (_user != null) {
+          await saveUserJson(_user!);
+        }
+
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Image uploaded successfully!",
-              style: TextStyle(color: AppColors.white),
-            ),
-            backgroundColor: AppColors.lightGreen,
+          const SnackBar(
+            content: Text("Profile picture updated!"),
+            backgroundColor: AppColors.deepGreen,
           ),
         );
-        return true;
       } else {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              "Upload failed: ${response.body}",
-              style: TextStyle(color: AppColors.white),
-            ),
-            backgroundColor: AppColors.redOrange,
+            content: Text("Upload failed: ${response.statusCode}"),
+            backgroundColor: AppColors.error,
           ),
         );
-        return false;
       }
     } catch (e) {
-      if (!mounted) return false;
-
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Error uploading image: $e',
-            style: TextStyle(color: AppColors.white),
-          ),
-          backgroundColor: AppColors.redOrange,
+          content: Text("Error uploading image: $e"),
+          backgroundColor: AppColors.error,
         ),
       );
-      return false;
     } finally {
-      if (mounted) {
-        setState(() => isUploading = false);
-      }
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
-  Future<void> updateProfile() async {
+  Future<void> _saveProfileChanges() async {
+    if (!_formKey.currentState!.validate()) return;
+
     if (!await InternetConnection().hasInternetAccess) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Not connected to internet",
-            style: GoogleFonts.outfit(color: AppColors.white),
-          ),
-          backgroundColor: AppColors.redOrange,
+        const SnackBar(
+          content: Text("No internet connection"),
+          backgroundColor: AppColors.error,
         ),
       );
       return;
     }
-    setState(() {
-      isUploading = true;
-    });
-    if (_selectedImage != null) {
-      await _uploadImage();
-      _userServices.updateProfileImage(
+
+    setState(() => _isUploading = true);
+
+    try {
+      if (!mounted) return;
+      await _userServices.updateUser(
         context: context,
-        id: user?["id"],
-        imageUrl: uplodedImageUrl ?? user?["profile_image"],
+        id: _user?["id"] ?? "",
+        name: _nameController.text.trim(),
+        rollNo: _rollNoController.text.trim(),
+        university: _universityController.text.trim(),
+        course: _courseController.text.trim(),
       );
-    }
-    if (_nameController.text.trim() != user?["name"] ||
-        _rollNoController.text.trim() != user?["roll_no"] ||
-        _universityController.text.trim() != user?["university"] ||
-        _courseController.text.trim() != user?["course"]) {
-      if (_formkey.currentState!.validate()) {
-        await _userServices.updateUser(
-          context: context,
-          id: user?["id"],
-          name: _nameController.text,
-          rollNo: _rollNoController.text,
-          university: _universityController.text,
-          course: _courseController.text,
-        );
-        setState(() {
-          user?["name"] = _nameController.text.trim();
-          user?["roll_no"] = _rollNoController.text.trim();
-          user?["university"] = _universityController.text.trim();
-          user?["course"] = _courseController.text.trim();
-        });
-        _formkey.currentState!.reset();
-      }
-    }
-    if (_isPasswordChanging) {
-      if (_isMatched) {
-        bool completed = await _userServices.changePassword(
-          context: context,
-          id: user?["id"],
-          oldPassword: _oldPasswordController.text.trim(),
-          newPassword: _passwordController.text.trim(),
-        );
-        if (completed) {
-          setState(() {
-            isEditing = false;
-            isUploading = false;
-            _isPasswordChanging = false;
-          });
-          _formkey.currentState!.reset();
-        } else {
-          setState(() {
-            isUploading = false;
-          });
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Confirm password does not match",
-              style: TextStyle(color: AppColors.white),
-            ),
-            backgroundColor: AppColors.orange,
-          ),
-        );
-        setState(() {
-          isUploading = false;
-        });
-      }
-    }
-    if (!_isPasswordChanging) {
+
+      if (!mounted) return;
+
       setState(() {
-        isEditing = false;
-        isUploading = false;
+        _user?["name"] = _nameController.text.trim();
+        _user?["roll_no"] = _rollNoController.text.trim();
+        _user?["university"] = _universityController.text.trim();
+        _user?["course"] = _courseController.text.trim();
+        _isEditing = false;
       });
-      _formkey.currentState!.reset();
+
+      if (_user != null) {
+        await saveUserJson(_user!);
+      }
+    } catch (_) {
+      // Handled in service
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
-  Future<void> imageSourcePicker() async {
-    await showModalBottomSheet(
+  Future<void> _changePassword() async {
+    if (!_passwordFormKey.currentState!.validate()) return;
+
+    if (_newPasswordController.text != _confirmPasswordController.text) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("New passwords do not match"),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isUploading = true);
+
+    try {
+      if (!mounted) return;
+      final success = await _userServices.changePassword(
+        context: context,
+        id: _user?["id"] ?? "",
+        oldPassword: _oldPasswordController.text.trim(),
+        newPassword: _newPasswordController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      if (success) {
+        setState(() {
+          _isChangingPassword = false;
+          _oldPasswordController.clear();
+          _newPasswordController.clear();
+          _confirmPasswordController.clear();
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  void _showImagePickerModal() {
+    showModalBottomSheet(
       context: context,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
         return Padding(
-          padding: EdgeInsetsGeometry.all(20),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                "Choose Image Sourse",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                "Update Profile Photo",
+                style: GoogleFonts.outfit(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
-              SizedBox(height: 20),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
-                    child: AspectRatio(
-                      aspectRatio: 1.5,
-                      child: GestureDetector(
-                        onTap: () async {
-                          Navigator.pop(context);
-                          await _pickImage(ImageSource.gallery);
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.lightGreen.withValues(alpha: 0.1),
-                            border: Border.all(color: Colors.grey),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.photo_library,
-                                size: 35,
-                                color: AppColors.darkGreen,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              SizedBox(height: 8),
-                              Text(
-                                "Gallery",
-                                style: TextStyle(
-                                  color: AppColors.deepGreen,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _pickImage(ImageSource.camera);
+                      },
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text("Camera"),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 15),
+                  const SizedBox(width: 14),
                   Expanded(
-                    child: AspectRatio(
-                      aspectRatio: 1.5,
-                      child: GestureDetector(
-                        onTap: () async {
-                          Navigator.pop(context);
-                          await _pickImage(ImageSource.camera);
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.orange.withValues(alpha: 0.1),
-                            border: Border.all(color: Colors.grey),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.camera_alt,
-                                size: 35,
-                                color: AppColors.darkGreen,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              SizedBox(height: 8),
-                              Text(
-                                "Camera",
-                                style: TextStyle(
-                                  color: AppColors.deepGreen,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _pickImage(ImageSource.gallery);
+                      },
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text("Gallery"),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
                   ),
@@ -396,1104 +340,495 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    getMe();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final name = _user?["name"] ?? "Student User";
+    final rollNo = _user?["roll_no"] ?? "";
+    final role = _user?["role"] ?? "Student";
+    final email = _user?["email"] ?? "";
+    final university = _user?["university"] ?? "Campus Canteen Network";
+    final course = _user?["course"] ?? "Undergraduate";
+    final profileImage = _user?["profile_image"];
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : "S";
+
+    final totalOrdersCount = OrderService().allOrders.length;
+
     return Scaffold(
-      backgroundColor: AppColors.secondaryBackground,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            SingleChildScrollView(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(
+          "Student Profile",
+          style: GoogleFonts.outfit(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        actions: [
+          IconButton(
+            tooltip: "Log Out",
+            icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+            onPressed: _logOut,
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 50),
+        children: [
+          // Profile Header Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.darkGreen.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Stack(
+                  alignment: Alignment.bottomRight,
                   children: [
-                    SizedBox(height: 20),
                     Container(
-                      padding: EdgeInsets.all(15),
+                      padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(15),
-                        color: AppColors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.emerald, width: 2.5),
                       ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Stack(
-                                    children: [
-                                      InkWell(
-                                        onTap: () => setState(
-                                          () => showProfileImage = true,
-                                        ),
-                                        child: ClipOval(
-                                          child: _selectedImage != null
-                                              ? Image.file(
-                                                  File(_selectedImage!.path),
-                                                  height: 80,
-                                                  width: 80,
-                                                  fit: BoxFit.cover,
-                                                )
-                                              : (user?["profile_image"] != null)
-                                              ? Image.network(
-                                                  user?["profile_image"],
-                                                  height: 80,
-                                                  width: 80,
-                                                  fit: BoxFit.cover,
-                                                  errorBuilder:
-                                                      (
-                                                        context,
-                                                        error,
-                                                        stackTrace,
-                                                      ) {
-                                                        return const Center(
-                                                          child: Text(
-                                                            "Failed to load image",
-                                                          ),
-                                                        );
-                                                      },
-                                                )
-                                              : Container(
-                                                  height: 80,
-                                                  width: 80,
-                                                  decoration: BoxDecoration(
-                                                    color: AppColors.badgeBack,
-                                                  ),
-                                                  child: Center(
-                                                    child: Text(
-                                                      user?["name"].substring(
-                                                            0,
-                                                            1,
-                                                          ) ??
-                                                          "",
-                                                      style: GoogleFonts.outfit(
-                                                        color: AppColors.white,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontSize: 30,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                        ),
-                                      ),
-                                      if (isEditing)
-                                        Positioned(
-                                          bottom: 0,
-                                          right: 0,
-                                          child: InkWell(
-                                            onTap: () {
-                                              imageSourcePicker();
-                                            },
-                                            child: Container(
-                                              padding: EdgeInsets.all(4),
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: AppColors
-                                                    .secondaryBackground,
-                                              ),
-                                              child: Icon(
-                                                Icons.camera_alt_outlined,
-                                                color: AppColors.darkGreen,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  SizedBox(width: 15),
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Text(
-                                            "${user?["name"] ?? "User Name"}",
-                                            style: GoogleFonts.outfit(
-                                              color: AppColors.black,
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 24,
-                                            ),
-                                          ),
-                                          SizedBox(width: 10),
-                                          Icon(
-                                            Icons.verified,
-                                            color: AppColors.darkGreen,
-                                            size: 26,
-                                          ),
-                                        ],
-                                      ),
-                                      Text(
-                                        "${user?["email"] ?? "user.email@college.edu"}",
-                                        style: GoogleFonts.outfit(
-                                          color: AppColors.darkGreen,
-                                          fontSize: 15,
-                                        ),
-                                      ),
-                                      Text(
-                                        user?["university"] ??
-                                            "University xyz Active",
-                                        style: GoogleFonts.outfit(
-                                          color: AppColors.darkGreen,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  SizedBox(width: 5),
-                                  if (!isEditing)
-                                    IconButton(
-                                      onPressed: () {
-                                        startEditing();
-                                      },
-                                      icon: Icon(
-                                        Icons.edit_outlined,
-                                        color: AppColors.darkGreen,
-                                        size: 28,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(height: 20),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(15),
-                                      color: AppColors.badgeBack.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.badge_outlined,
-                                          color: AppColors.black,
-                                          size: 20,
-                                        ),
-                                        SizedBox(width: 5),
-                                        Text(
-                                          "${user?["roll_no"] ?? "xyzabxxx"}",
-                                          style: GoogleFonts.outfit(
-                                            color: AppColors.black,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  SizedBox(width: 10),
-                                  Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(15),
-                                      color: AppColors.badgeBack.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.apartment,
-                                          color: AppColors.black,
-                                          size: 20,
-                                        ),
-                                        SizedBox(width: 5),
-                                        Text(
-                                          user?["course"] ?? "Course Name",
-                                          style: GoogleFonts.outfit(
-                                            color: AppColors.black,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                      child: ClipOval(
+                        child: _selectedImage != null
+                            ? Image.file(
+                                File(_selectedImage!.path),
+                                height: 86,
+                                width: 86,
+                                fit: BoxFit.cover,
+                              )
+                            : (profileImage != null && profileImage.toString().isNotEmpty)
+                                ? Image.network(
+                                    profileImage,
+                                    height: 86,
+                                    width: 86,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) =>
+                                        _buildAvatarFallback(initial),
+                                  )
+                                : _buildAvatarFallback(initial),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _showImagePickerModal,
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: const BoxDecoration(
+                          color: AppColors.deepGreen,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 16,
+                          color: AppColors.white,
                         ),
                       ),
                     ),
-                    SizedBox(height: 15),
-                    if (isEditing)
-                      Form(
-                        key: _formkey,
-                        child: Container(
-                          padding: EdgeInsets.all(15),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(15),
-                            color: AppColors.white.withValues(alpha: 0.7),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                "Name *",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.black.withValues(alpha: 0.8),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              SizedBox(height: 5),
-                              CustomInput(
-                                controller: _nameController,
-                                hintText: "User Name",
-                                borderRadius: 15,
-                                maxLines: 1,
-                                backColor: AppColors.secondaryBackground,
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return "Please enter your name";
-                                  }
-                                  return null;
-                                },
-                              ),
-                              SizedBox(height: 15),
-                              Text(
-                                "Roll No *",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.black.withValues(alpha: 0.8),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              SizedBox(height: 5),
-                              CustomInput(
-                                controller: _rollNoController,
-                                hintText: "Your roll no",
-                                borderRadius: 15,
-                                maxLines: 1,
-                                backColor: AppColors.secondaryBackground,
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return "Please enter your roll no";
-                                  }
-                                  return null;
-                                },
-                              ),
-                              SizedBox(height: 15),
-                              Text(
-                                "University Name *",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.black.withValues(alpha: 0.8),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              SizedBox(height: 5),
-                              CustomInput(
-                                controller: _universityController,
-                                hintText: "Your university name",
-                                borderRadius: 15,
-                                maxLines: 1,
-                                backColor: AppColors.secondaryBackground,
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return "Please enter your university name";
-                                  }
-                                  return null;
-                                },
-                              ),
-                              SizedBox(height: 15),
-                              Text(
-                                "Course Name *",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.black.withValues(alpha: 0.8),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              SizedBox(height: 5),
-                              CustomInput(
-                                controller: _courseController,
-                                hintText: "Your course name",
-                                borderRadius: 15,
-                                maxLines: 1,
-                                backColor: AppColors.secondaryBackground,
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return "Please enter your course";
-                                  }
-                                  return null;
-                                },
-                              ),
-                              SizedBox(height: 5),
-                              if (!_isPasswordChanging)
-                                InkWell(
-                                  onTap: () {
-                                    setState(() {
-                                      _isPasswordChanging = true;
-                                    });
-                                  },
-                                  child: Text(
-                                    "Want to change password?",
-                                    style: GoogleFonts.outfit(
-                                      color: AppColors.red.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              if (_isPasswordChanging)
-                                InkWell(
-                                  onTap: () {
-                                    setState(() {
-                                      _isPasswordChanging = false;
-                                    });
-                                  },
-                                  child: Text(
-                                    "Don't want to change password?",
-                                    style: GoogleFonts.outfit(
-                                      color: AppColors.darkGreen.withValues(
-                                        alpha: 0.8,
-                                      ),
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              if (_isPasswordChanging) ...[
-                                SizedBox(height: 15),
-                                Text(
-                                  "Old Password *",
-                                  style: GoogleFonts.outfit(
-                                    color: AppColors.black.withValues(
-                                      alpha: 0.8,
-                                    ),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                SizedBox(height: 5),
-                                CustomInput(
-                                  controller: _oldPasswordController,
-                                  hintText: "Old Password",
-                                  borderRadius: 15,
-                                  backColor: AppColors.secondaryBackground,
-                                  prefixIcon: Icons.lock_outline,
-                                  obsecure: _obsecureText,
-                                  maxLines: 1,
-                                  suffixIcon: IconButton(
-                                    onPressed: () {
-                                      changeObsecure();
-                                    },
-                                    icon: Icon(
-                                      _obsecureText
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                      color: AppColors.secondaryGreen,
-                                      size: 18,
-                                    ),
-                                  ),
-                                  validator: (value) {
-                                    if (value == null || value.trim().isEmpty) {
-                                      return "Please enter password";
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                SizedBox(height: 15),
-                                Text(
-                                  "New Password *",
-                                  style: GoogleFonts.outfit(
-                                    color: AppColors.black.withValues(
-                                      alpha: 0.8,
-                                    ),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                SizedBox(height: 5),
-                                CustomInput(
-                                  controller: _passwordController,
-                                  hintText: "New Password",
-                                  borderRadius: 15,
-                                  backColor: AppColors.secondaryBackground,
-                                  prefixIcon: Icons.lock_outline,
-                                  obsecure: _obsecureTextNew,
-                                  maxLines: 1,
-                                  onChanged: (_) {
-                                    _checkIsMatched();
-                                  },
-                                  suffixIcon: IconButton(
-                                    onPressed: () {
-                                      setState(() {
-                                        _obsecureTextNew = !_obsecureTextNew;
-                                      });
-                                    },
-                                    icon: Icon(
-                                      _obsecureTextNew
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                      color: AppColors.secondaryGreen,
-                                      size: 18,
-                                    ),
-                                  ),
-                                  validator: (value) {
-                                    if (value == null || value.trim().isEmpty) {
-                                      return "Please enter password";
-                                    }
-                                    if (value == value.toLowerCase()) {
-                                      return "Please add one capital letter";
-                                    }
-                                    if (value == value.toUpperCase()) {
-                                      return "Please add one small letter";
-                                    }
-                                    if (value.length < 6) {
-                                      return "Password must be atleast 6 char long";
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                SizedBox(height: 15),
-                                Text(
-                                  "Confirm Password *",
-                                  style: GoogleFonts.outfit(
-                                    color: AppColors.black.withValues(
-                                      alpha: 0.8,
-                                    ),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                SizedBox(height: 5),
-                                CustomInput(
-                                  controller: _confirmPasswordController,
-                                  hintText: "Confirm Password",
-                                  borderRadius: 15,
-                                  backColor: AppColors.secondaryBackground,
-                                  prefixIcon: Icons.check_box_outlined,
-                                  obsecure: true,
-                                  maxLines: 1,
-                                  suffixIcon: Icon(
-                                    _isMatched ? Icons.verified_outlined : null,
-                                    color: AppColors.secondaryGreen,
-                                    size: 18,
-                                  ),
-                                  onChanged: (_) {
-                                    _checkIsMatched();
-                                  },
-                                  validator: (value) {
-                                    if (value == null || value.trim().isEmpty) {
-                                      return "Please enter password";
-                                    }
-                                    return null;
-                                  },
-                                ),
-                              ],
-                              SizedBox(height: 15),
-                              Row(
-                                children: [
-                                  FilledButton(
-                                    onPressed: () {
-                                      setState(() {
-                                        isEditing = false;
-                                        _isPasswordChanging = false;
-                                        isUploading = false;
-                                        _selectedImage = null;
-                                      });
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: AppColors.badgeBack
-                                          .withValues(alpha: 0.2),
-                                      foregroundColor: AppColors.red,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadiusGeometry.circular(10),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      "Cancel",
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(width: 15),
-                                  Expanded(
-                                    child: isUploading
-                                        ? FilledButton(
-                                            onPressed: null,
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor:
-                                                  AppColors.lightGreen,
-                                              foregroundColor: AppColors.white,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadiusGeometry.circular(
-                                                      10,
-                                                    ),
-                                              ),
-                                            ),
-                                            child:
-                                                FlutterAnimatedLoader.horizontalSpin(
-                                                  color: AppColors.darkGreen,
-                                                  size: 35,
-                                                ),
-                                          )
-                                        : FilledButton(
-                                            onPressed: () async {
-                                              updateProfile();
-                                            },
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor:
-                                                  AppColors.lightGreen,
-                                              foregroundColor: AppColors.white,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadiusGeometry.circular(
-                                                      10,
-                                                    ),
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  "Save profile",
-                                                  style: GoogleFonts.outfit(
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                                SizedBox(width: 10),
-                                                Icon(
-                                                  Icons.arrow_forward,
-                                                  size: 18,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    SizedBox(height: 15),
-                    Text(
-                      "APP & SUPPORT",
-                      style: GoogleFonts.outfit(
-                        color: AppColors.darkGreen,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    SizedBox(height: 10),
-                    Container(
-                      padding: EdgeInsets.all(15),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(15),
-                        color: AppColors.white,
-                      ),
-                      child: Column(
-                        children: [
-                          InkWell(
-                            onTap: () {},
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.secondaryBackground
-                                        .withValues(alpha: 0.7),
-                                    borderRadius: BorderRadius.circular(15),
-                                  ),
-                                  child: Icon(
-                                    Icons.vibration,
-                                    size: 30,
-                                    color: AppColors.darkGreen,
-                                  ),
-                                ),
-                                SizedBox(width: 5),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "Notifications & Live Chimes",
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 18,
-                                        color: AppColors.black,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      "Haptic chime when token is called",
-                                      style: GoogleFonts.outfit(
-                                        color: AppColors.darkGreen,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Spacer(),
-                                Icon(
-                                  Icons.keyboard_arrow_right_rounded,
-                                  color: AppColors.lightGreen,
-                                  size: 34,
-                                ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(height: 15),
-                          InkWell(
-                            onTap: () {},
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.secondaryBackground
-                                        .withValues(alpha: 0.7),
-                                    borderRadius: BorderRadius.circular(15),
-                                  ),
-                                  child: Icon(
-                                    Icons.help_outline,
-                                    size: 30,
-                                    color: AppColors.darkGreen,
-                                  ),
-                                ),
-                                SizedBox(width: 5),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "Help & Canteen Desk Support",
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 18,
-                                        color: AppColors.black,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      "FAQs, refund queries & chef notes",
-                                      style: GoogleFonts.outfit(
-                                        color: AppColors.darkGreen,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Spacer(),
-                                Icon(
-                                  Icons.keyboard_arrow_right_rounded,
-                                  color: AppColors.lightGreen,
-                                  size: 34,
-                                ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(height: 15),
-                          InkWell(
-                            onTap: () {},
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.secondaryBackground
-                                        .withValues(alpha: 0.7),
-                                    borderRadius: BorderRadius.circular(15),
-                                  ),
-                                  child: Icon(
-                                    Icons.info_outline,
-                                    size: 30,
-                                    color: AppColors.darkGreen,
-                                  ),
-                                ),
-                                SizedBox(width: 5),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "About QueueLess",
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 18,
-                                        color: AppColors.black,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      "v2.4.0",
-                                      style: GoogleFonts.outfit(
-                                        color: AppColors.darkGreen,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Spacer(),
-                                Icon(
-                                  Icons.keyboard_arrow_right_rounded,
-                                  color: AppColors.lightGreen,
-                                  size: 34,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: () {
-                        showDialog(
-                          context: context,
-                          builder: (context) {
-                            return AlertDialog(
-                              backgroundColor: AppColors.secondaryBackground,
-                              title: Text(
-                                "Logout",
-                                style: GoogleFonts.outfit(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.red,
-                                ),
-                              ),
-                              content: Text(
-                                "Are you sure you want to logout?",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.black,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                  },
-                                  child: const Text("Cancel"),
-                                ),
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    logOut();
-                                  },
-                                  child: const Text(
-                                    "Logout",
-                                    style: TextStyle(color: Colors.red),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      },
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.symmetric(
-                          vertical: 12,
-                          horizontal: 10,
-                        ),
-                        backgroundColor: AppColors.orange.withValues(
-                          alpha: 0.15,
-                        ),
-                        foregroundColor: AppColors.red,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadiusGeometry.circular(10),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.logout_outlined, size: 22),
-                          SizedBox(width: 5),
-                          Text(
-                            "Log Out of Campus Portal",
-                            style: GoogleFonts.outfit(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: 30),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image(
-                          image: AssetImage("assets/images/favicon.png"),
-                          height: 100,
-                          width: 100,
-                          fit: BoxFit.cover,
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 15),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.lock_outline, size: 17),
-                          SizedBox(width: 10),
-                          Text(
-                            "QueueLess Smart Dining",
-                            style: GoogleFonts.outfit(
-                              color: AppColors.darkGreen,
-                              fontSize: 15,
-                            ),
-                          ),
-                          SizedBox(width: 5),
-                          Icon(
-                            Icons.circle,
-                            size: 5,
-                            color: AppColors.darkGreen,
-                          ),
-                          SizedBox(width: 5),
-                          Text(
-                            "Secured with University UOM",
-                            style: GoogleFonts.outfit(
-                              color: AppColors.darkGreen,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          "Encrypted End-to-End",
-                          style: GoogleFonts.outfit(
-                            color: AppColors.darkGreen,
-                            fontSize: 12,
-                          ),
-                        ),
-                        SizedBox(width: 5),
-                        Icon(Icons.circle, size: 5, color: AppColors.darkGreen),
-                        SizedBox(width: 5),
-                        Text(
-                          "Campus Card Network",
-                          style: GoogleFonts.outfit(
-                            color: AppColors.darkGreen,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 100),
                   ],
                 ),
-              ),
-            ),
-
-            if (showProfileImage)
-              Positioned.fill(
-                child: Container(
-                  color: AppColors.black.withValues(alpha: 0.4),
-                  child: Center(
-                    child: SafeArea(
-                      child: Container(
-                        margin: EdgeInsets.all(20),
-                        padding: EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryText,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                FilledButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      showProfileImage = false;
-                                    });
-                                  },
-                                  style: FilledButton.styleFrom(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    backgroundColor: AppColors.white,
-                                    foregroundColor: AppColors.red,
-                                    minimumSize: Size(0, 25),
-                                  ),
-                                  child: Text("Close"),
-                                ),
-                              ],
-                            ),
-                            ClipRRect(
-                              borderRadius: BorderRadiusGeometry.circular(15),
-                              child: _selectedImage != null
-                                  ? Image.file(
-                                      File(_selectedImage!.path),
-                                      height: 300,
-                                      width: 300,
-                                      fit: BoxFit.cover,
-                                    )
-                                  : (user?["profile_image"] != null)
-                                  ? Image.network(
-                                      user?["profile_image"],
-                                      height: 300,
-                                      width: 300,
-                                      fit: BoxFit.cover,
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                            return const Center(
-                                              child: Text(
-                                                "Failed to load image",
-                                              ),
-                                            );
-                                          },
-                                    )
-                                  : Container(
-                                      height: 300,
-                                      width: 300,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.badgeBack,
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          user?["name"].substring(0, 1) ?? "U",
-                                          style: GoogleFonts.outfit(
-                                            color: AppColors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 30,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                            ),
-                            SizedBox(height: 10),
-                            if (isUploading)
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  FlutterAnimatedLoader.horizontalSpin(
-                                    color: AppColors.darkGreen,
-                                    size: 35,
-                                  ),
-                                ],
-                              )
-                            else
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (_selectedImage == null)
-                                    IconButton(
-                                      onPressed: () {
-                                        imageSourcePicker();
-                                      },
-                                      icon: Icon(
-                                        Icons.edit_outlined,
-                                        color: AppColors.darkGreen,
-                                        size: 30,
-                                      ),
-                                    )
-                                  else
-                                    IconButton(
-                                      onPressed: () async {
-                                        setState(() {
-                                          isUploading = true;
-                                        });
-                                        await _uploadImage();
-                                        await _userServices.updateProfileImage(
-                                          context: context,
-                                          id: user?["id"],
-                                          imageUrl:
-                                              uplodedImageUrl ??
-                                              user?["profile_image"],
-                                        );
-                                        setState(() {
-                                          showProfileImage = false;
-                                          user?["profile_image"] =
-                                              uplodedImageUrl;
-                                          _selectedImage = null;
-                                          isUploading = false;
-                                        });
-                                      },
-                                      icon: Icon(
-                                        Icons.save_outlined,
-                                        color: AppColors.darkGreen,
-                                        size: 30,
-                                      ),
-                                    ),
-                                  if (user?["profile_image"] != null ||
-                                      _selectedImage != null)
-                                    IconButton(
-                                      onPressed: () async {
-                                        setState(() {
-                                          isUploading = true;
-                                        });
-                                        if (_selectedImage == null &&
-                                            user?["profile_image"] != null) {
-                                          await _userServices
-                                              .updateProfileImage(
-                                                context: context,
-                                                id: user?["id"],
-                                                imageUrl: null,
-                                              );
-                                          setState(() {
-                                            _selectedImage = null;
-                                            user?["profile_image"] = null;
-                                            showProfileImage = false;
-                                            isUploading = false;
-                                          });
-                                        } else {
-                                          setState(() {
-                                            _selectedImage = null;
-                                            showProfileImage = false;
-                                            isUploading = false;
-                                          });
-                                        }
-                                      },
-                                      icon: Icon(
-                                        Icons.delete_outline,
-                                        color: AppColors.red,
-                                        size: 30,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                          ],
+                if (_isUploading) ...[
+                  const SizedBox(height: 12),
+                  const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.deepGreen,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Text(
+                  name,
+                  style: GoogleFonts.outfit(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  email,
+                  style: GoogleFonts.outfit(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightMint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        role.toString().toUpperCase(),
+                        style: GoogleFonts.outfit(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.deepGreen,
+                          letterSpacing: 0.8,
                         ),
                       ),
                     ),
-                  ),
+                    if (rollNo.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          "Roll: $rollNo",
+                          style: GoogleFonts.outfit(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Canteen Stats Row
+          Row(
+            children: [
+              Expanded(
+                child: _buildStatCard(
+                  Icons.receipt_long_rounded,
+                  "$totalOrdersCount",
+                  "Total Orders",
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildStatCard(
+                  Icons.electric_bolt_rounded,
+                  "Active",
+                  "Queue Status",
+                  iconColor: AppColors.orange,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildStatCard(
+                  Icons.verified_rounded,
+                  "Verified",
+                  "Campus ID",
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          // Edit Profile Section
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Personal & Academic Info",
+                      style: GoogleFonts.outfit(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _isEditing ? Icons.close_rounded : Icons.edit_outlined,
+                        color: AppColors.deepGreen,
+                      ),
+                      onPressed: () {
+                        setState(() => _isEditing = !_isEditing);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_isEditing)
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        CustomInput(
+                          controller: _nameController,
+                          hintText: "Full Name",
+                          prefixIcon: Icons.person_outline_rounded,
+                          validator: (v) =>
+                              (v == null || v.trim().isEmpty) ? "Name is required" : null,
+                        ),
+                        const SizedBox(height: 10),
+                        CustomInput(
+                          controller: _rollNoController,
+                          hintText: "Roll Number / Student ID",
+                          prefixIcon: Icons.badge_outlined,
+                          validator: (v) =>
+                              (v == null || v.trim().isEmpty) ? "Roll number is required" : null,
+                        ),
+                        const SizedBox(height: 10),
+                        CustomInput(
+                          controller: _universityController,
+                          hintText: "University / Campus",
+                          prefixIcon: Icons.school_outlined,
+                        ),
+                        const SizedBox(height: 10),
+                        CustomInput(
+                          controller: _courseController,
+                          hintText: "Course / Branch",
+                          prefixIcon: Icons.menu_book_outlined,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: _saveProfileChanges,
+                          child: const Text("Save Changes"),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Column(
+                    children: [
+                      _buildInfoTile(Icons.school_outlined, "University", university),
+                      const Divider(height: 16, color: AppColors.border),
+                      _buildInfoTile(Icons.menu_book_outlined, "Course", course),
+                      const Divider(height: 16, color: AppColors.border),
+                      _buildInfoTile(Icons.badge_outlined, "Student Roll No", rollNo.isNotEmpty ? rollNo : "Not provided"),
+                      const Divider(height: 16, color: AppColors.border),
+                      _buildInfoTile(Icons.email_outlined, "Email Address", email),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // Security & Password Card
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Security & Password",
+                      style: GoogleFonts.outfit(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _isChangingPassword = !_isChangingPassword);
+                      },
+                      child: Text(
+                        _isChangingPassword ? "Cancel" : "Change",
+                        style: GoogleFonts.outfit(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.deepGreen,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_isChangingPassword) ...[
+                  const SizedBox(height: 10),
+                  Form(
+                    key: _passwordFormKey,
+                    child: Column(
+                      children: [
+                        CustomInput(
+                          controller: _oldPasswordController,
+                          hintText: "Current Password",
+                          prefixIcon: Icons.lock_outline_rounded,
+                          obsecure: _obscureOld,
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscureOld ? Icons.visibility : Icons.visibility_off),
+                            onPressed: () => setState(() => _obscureOld = !_obscureOld),
+                          ),
+                          validator: (v) =>
+                              (v == null || v.isEmpty) ? "Enter current password" : null,
+                        ),
+                        const SizedBox(height: 10),
+                        CustomInput(
+                          controller: _newPasswordController,
+                          hintText: "New Password (min 6 chars)",
+                          prefixIcon: Icons.lock_reset_rounded,
+                          obsecure: _obscureNew,
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscureNew ? Icons.visibility : Icons.visibility_off),
+                            onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                          ),
+                          validator: (v) =>
+                              (v == null || v.length < 6) ? "Must be at least 6 characters" : null,
+                        ),
+                        const SizedBox(height: 10),
+                        CustomInput(
+                          controller: _confirmPasswordController,
+                          hintText: "Confirm New Password",
+                          prefixIcon: Icons.lock_reset_rounded,
+                          obsecure: _obscureConfirm,
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscureConfirm ? Icons.visibility : Icons.visibility_off),
+                            onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                          ),
+                          validator: (v) =>
+                              (v != _newPasswordController.text) ? "Passwords do not match" : null,
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton(
+                          onPressed: _changePassword,
+                          child: const Text("Update Password"),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Log Out Button
+          OutlinedButton.icon(
+            onPressed: _logOut,
+            icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+            label: Text(
+              "Log Out from QueueLess",
+              style: GoogleFonts.outfit(
+                color: AppColors.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: AppColors.error.withValues(alpha: 0.3)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCard(
+    IconData icon,
+    String value,
+    String label, {
+    Color? iconColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 22, color: iconColor ?? AppColors.deepGreen),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: GoogleFonts.outfit(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          Text(
+            label,
+            style: GoogleFonts.outfit(
+              fontSize: 11,
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoTile(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.deepGreen),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.outfit(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            Text(
+              value,
+              style: GoogleFonts.outfit(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAvatarFallback(String initial) {
+    return Container(
+      height: 86,
+      width: 86,
+      color: AppColors.deepGreen,
+      child: Center(
+        child: Text(
+          initial,
+          style: GoogleFonts.outfit(
+            color: AppColors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 32,
+          ),
         ),
       ),
     );
