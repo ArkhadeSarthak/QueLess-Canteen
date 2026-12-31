@@ -7,8 +7,8 @@ import 'package:queue_less/theme/app_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class UserServices {
-  // static String baseURL = "https://queueless-canteen-rho.vercel.app/users";
-  static String baseURL = "http://10.0.2.2:8000/users";
+  static String baseURL = "https://queueless-canteen-rho.vercel.app/users";
+  // static String baseURL = "http://10.0.2.2:8000/users";
 
   Future<List<GetAllUsersModel>> featchUsers(BuildContext context) async {
     final response = await http.get(Uri.parse("$baseURL/"));
@@ -17,15 +17,17 @@ class UserServices {
       final List<dynamic> data = jsonDecode(response.body);
       return data.map((item) => GetAllUsersModel.fromJson(item)).toList();
     } else if (response.statusCode == 401) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "You can't see other user profile",
-            style: TextStyle(color: AppColors.white),
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "You can't see other user profile",
+              style: TextStyle(color: AppColors.white),
+            ),
+            backgroundColor: AppColors.error,
           ),
-          backgroundColor: AppColors.redOrange,
-        ),
-      );
+        );
+      }
       throw HttpException("You can't see other users");
     } else {
       throw HttpException(
@@ -58,14 +60,16 @@ class UserServices {
       }),
     );
 
+    if (!context.mounted) return;
+
     if (response.statusCode == 200) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
             "Profile updated successfully",
             style: TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.lightGreen,
+          backgroundColor: AppColors.deepGreen,
         ),
       );
     } else {
@@ -73,9 +77,9 @@ class UserServices {
         SnackBar(
           content: Text(
             "Can't update profile (Status code : ${response.statusCode})",
-            style: TextStyle(color: AppColors.white),
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.orange,
+          backgroundColor: AppColors.error,
         ),
       );
       throw Exception(
@@ -100,6 +104,8 @@ class UserServices {
       body: jsonEncode({"profile_image": imageUrl}),
     );
 
+    if (!context.mounted) return;
+
     if (response.statusCode == 200) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -107,9 +113,9 @@ class UserServices {
             imageUrl != null
                 ? "Image changed successfully"
                 : "Image deleted successfully",
-            style: TextStyle(color: AppColors.white),
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.lightGreen,
+          backgroundColor: AppColors.deepGreen,
         ),
       );
     } else {
@@ -117,9 +123,9 @@ class UserServices {
         SnackBar(
           content: Text(
             "Can't change profile image (Status code : ${response.statusCode})",
-            style: TextStyle(color: AppColors.white),
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.orange,
+          backgroundColor: AppColors.error,
         ),
       );
     }
@@ -145,25 +151,27 @@ class UserServices {
       }),
     );
 
+    if (!context.mounted) return false;
+
     if (response.statusCode == 200) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
             "Password changed successfully",
             style: TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.lightGreen,
+          backgroundColor: AppColors.deepGreen,
         ),
       );
       return true;
     } else if (response.statusCode == 401) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
             "Old password does not match",
             style: TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.redOrange,
+          backgroundColor: AppColors.error,
         ),
       );
       return false;
@@ -172,9 +180,9 @@ class UserServices {
         SnackBar(
           content: Text(
             "Can't change password (Status code : ${response.statusCode})",
-            style: TextStyle(color: AppColors.white),
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.orange,
+          backgroundColor: AppColors.error,
         ),
       );
       return false;

@@ -30,10 +30,10 @@ class AuthServices {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            data["message"],
-            style: TextStyle(color: AppColors.white),
+            data["message"] ?? "Login successful!",
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.lightGreen,
+          backgroundColor: AppColors.deepGreen,
         ),
       );
 
@@ -47,9 +47,9 @@ class AuthServices {
             response.statusCode == 401
                 ? "Invalid email or password"
                 : "Login failed. Please try again.",
-            style: TextStyle(color: AppColors.white),
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.redOrange,
+          backgroundColor: AppColors.error,
         ),
       );
     }
@@ -72,7 +72,7 @@ class AuthServices {
     }
 
     if (response.statusCode == 401) {
-      throw Exception("Unothorized: ${response.statusCode}");
+      throw Exception("Unauthorized: ${response.statusCode}");
     }
 
     throw Exception("Can't load user: ${response.statusCode}");
@@ -96,25 +96,29 @@ class AuthServices {
       }),
     );
 
+    if (!context.mounted) return;
+
     if (response.statusCode == 201) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
             "Account created successfully",
             style: TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.lightGreen,
+          backgroundColor: AppColors.deepGreen,
         ),
       );
-      loginUser(context: context, email: email, password: password);
+      if (context.mounted) {
+        loginUser(context: context, email: email, password: password);
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            "Can't create account (Status code : ${response.statusCode})",
-            style: TextStyle(color: AppColors.white),
+            "Can't create account (Status code: ${response.statusCode})",
+            style: const TextStyle(color: AppColors.white),
           ),
-          backgroundColor: AppColors.orange,
+          backgroundColor: AppColors.error,
         ),
       );
       throw Exception(

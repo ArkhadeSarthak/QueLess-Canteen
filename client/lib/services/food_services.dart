@@ -54,15 +54,17 @@ class FoodServices {
       final dynamic data = jsonDecode(response.body);
       return GetAllFoodItemsModel.fromJson(data);
     } else if (response.statusCode == 401) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "You cannot create food item",
-            style: TextStyle(color: AppColors.white),
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "You cannot create food item (Staff access required)",
+              style: TextStyle(color: AppColors.white),
+            ),
+            backgroundColor: AppColors.error,
           ),
-          backgroundColor: AppColors.redOrange,
-        ),
-      );
+        );
+      }
       throw HttpException(
         "You cannot create food item (Status Code: ${response.statusCode})",
       );

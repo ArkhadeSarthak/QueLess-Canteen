@@ -1,11 +1,9 @@
-import 'package:flutter_modern_animated_loader/flutter_animated_loader.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:queue_less/features/custom_input.dart';
 import 'package:queue_less/services/auth_services.dart';
 import 'package:queue_less/theme/app_colors.dart';
-import 'package:queue_less/theme/app_strings.dart';
-import 'package:flutter/material.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,444 +13,237 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  bool _obsecureText = true;
-  // bool _isChecked = false;
-  bool _isLoading = false;
-
-  void changeObsecure() {
-    setState(() {
-      _obsecureText = !_obsecureText;
-    });
-  }
-
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final _formkey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final AuthServices _authServices = AuthServices();
-  final FocusNode _passwordFocus = FocusNode();
 
-  Future<void> login() async {
+  bool _obscureText = true;
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate()) return;
+
     if (!await InternetConnection().hasInternetAccess) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Not connected to internet",
-            style: GoogleFonts.outfit(color: AppColors.white),
-          ),
-          backgroundColor: AppColors.redOrange,
+        const SnackBar(
+          content: Text("No internet connection"),
+          backgroundColor: AppColors.error,
         ),
       );
       return;
     }
 
-    if (_formkey.currentState!.validate()) {
-      setState(() {
-        _isLoading = true;
-      });
-      try {
-        await _authServices.loginUser(
-          context: context,
-          email: _emailController.text.trim(),
-          password: _passwordController.text.trim(),
-        );
-        setState(() {
-          _isLoading = false;
-        });
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Internel server error : $e",
-              style: TextStyle(color: AppColors.white),
-            ),
-            backgroundColor: AppColors.redOrange,
-          ),
-        );
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    setState(() => _isLoading = true);
+
+    try {
+      if (!mounted) return;
+      await _authServices.loginUser(
+        context: context,
+        email: _emailController.text.trim(),
+        password: _passwordController.text.trim(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Login error: $e"),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.secondaryBackground,
-      body: Padding(
-        padding: EdgeInsets.symmetric(vertical: 30, horizontal: 20),
-        child: LayoutBuilder(
-          builder: (_, constraints) {
-            return SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: IntrinsicHeight(
-                  child: SafeArea(
-                    child: Form(
-                      key: _formkey,
-                      child: Column(
-                        children: [
-                          Image(
-                            image: AssetImage(
-                              "assets/images/lightning_cloche.png",
-                            ),
-                            height: 120,
-                            width: 120,
-                            fit: BoxFit.cover,
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ShaderMask(
-                                shaderCallback: (bounds) {
-                                  return LinearGradient(
-                                    colors: [
-                                      AppColors.black,
-                                      AppColors.lightGreen,
-                                      AppColors.green,
-                                    ],
-                                  ).createShader(bounds);
-                                },
-                                child: Text(
-                                  AppStrings.logo,
-                                  style: GoogleFonts.dancingScript(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.white,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(width: 10),
-                              Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(15),
-                                  color: AppColors.subtitle.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                                child: Text(
-                                  AppStrings.dining,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 14,
-                                    color: AppColors.darkGreen,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 15),
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 7,
-                              horizontal: 15,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.subtitle.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.cabin_outlined,
-                                  color: AppColors.deepGreen,
-                                  size: 16,
-                                ),
-                                SizedBox(width: 5),
-                                Text(
-                                  "Student & staff portal",
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Spacer(),
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(15),
-                                    color: AppColors.subtitle.withValues(
-                                      alpha: 0.5,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.circle,
-                                        color: AppColors.deepGreen,
-                                        size: 11,
-                                      ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        "Campus food hall",
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 12,
-                                          color: AppColors.darkGreen,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(height: 20),
-                          Row(
-                            children: [
-                              Text(
-                                AppStrings.greeting,
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.black,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              SizedBox(width: 5),
-                              Text("🖐️"),
-                            ],
-                          ),
-                          SizedBox(
-                            width: double.infinity,
-                            child: Text(
-                              "Sign in to order your favorites and skip canteen lines.",
-                              style: GoogleFonts.outfit(
-                                color: AppColors.darkGreen,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: 25),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                "College / Student Email",
-                                style: GoogleFonts.outfit(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.darkGreen,
-                                ),
-                              ),
-                              Text(
-                                "e.g.. edu / campus id",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.secondaryGreen,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 5),
-                          CustomInput(
-                            controller: _emailController,
-                            onSubmit: (value) => FocusScope.of(
-                              context,
-                            ).requestFocus(_passwordFocus),
-                            maxLines: 1,
-                            enabled: !_isLoading,
-                            prefixIcon: Icons.email_outlined,
-                            hintText: "student@college.edu",
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return "Enter email";
-                              }
-                              if (!value.contains("@") ||
-                                  !value.contains(".")) {
-                                return "Enter valid email";
-                              }
-                              return null;
-                            },
-                          ),
-                          SizedBox(height: 15),
-                          SizedBox(
-                            width: double.infinity,
-                            child: Text(
-                              "Password",
-                              style: GoogleFonts.outfit(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.darkGreen,
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: 5),
-                          CustomInput(
-                            controller: _passwordController,
-                            onSubmit: (value) => login(),
-                            enabled: !_isLoading,
-                            focusNode: _passwordFocus,
-                            prefixIcon: Icons.lock_outline,
-                            obsecure: _obsecureText,
-                            hintText: "******",
-                            maxLines: 1,
-                            suffixIcon: IconButton(
-                              onPressed: () {
-                                changeObsecure();
-                              },
-                              icon: Icon(
-                                _obsecureText
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                                color: AppColors.secondaryGreen,
-                                size: 18,
-                              ),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return "Enter Password";
-                              }
-                              return null;
-                            },
-                          ),
-                          SizedBox(height: 20),
-                          Row(
-                            children: [
-                              // Checkbox(
-                              //   value: _isChecked,
-                              //   onChanged: (value) {
-                              //     setState(() {
-                              //       _isChecked = !_isChecked;
-                              //     });
-                              //   },
-                              //   checkColor: AppColors.white,
-                              //   activeColor: AppColors.darkGreen,
-                              // ),
-                              // Text(
-                              //   "Remember me",
-                              //   style: GoogleFonts.outfit(
-                              //     color: AppColors.darkGreen,
-                              //     fontSize: 12,
-                              //   ),
-                              // ),
-                              Spacer(),
-                              InkWell(
-                                onTap: () {},
-                                child: Text(
-                                  "Forgot password?",
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.darkGreen,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 10),
-                          if (!_isLoading)
-                            FilledButton(
-                              onPressed: () {
-                                login();
-                              },
-                              style: FilledButton.styleFrom(
-                                padding: EdgeInsets.symmetric(vertical: 15),
-                                backgroundColor: AppColors.darkGreen,
-                                foregroundColor: AppColors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadiusGeometry.circular(
-                                    8,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    "Login to ${AppStrings.logo}",
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  SizedBox(width: 5),
-                                  Icon(Icons.arrow_forward, size: 16),
-                                ],
-                              ),
-                            )
-                          else
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton(
-                                onPressed: null,
-                                style: FilledButton.styleFrom(
-                                  padding: EdgeInsets.symmetric(vertical: 7),
-                                  backgroundColor: AppColors.darkGreen,
-                                  foregroundColor: AppColors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadiusGeometry.circular(
-                                      8,
-                                    ),
-                                  ),
-                                ),
-                                child: FlutterAnimatedLoader.horizontalSpin(
-                                  color: AppColors.darkGreen,
-                                  size: 35,
-                                ),
-                              ),
-                            ),
-                          SizedBox(height: 25),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                "Don't have an account?",
-                                style: GoogleFonts.outfit(
-                                  color: AppColors.deepGreen,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              SizedBox(width: 5),
-                              InkWell(
-                                onTap: () {
-                                  Navigator.pushNamed(context, "/signup");
-                                },
-                                child: Text(
-                                  "Sign Up",
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.deepGreen,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Spacer(),
-                          SizedBox(height: 15),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                color: AppColors.darkGreen,
-                                size: 14,
-                              ),
-                              SizedBox(width: 5),
-                              Text(
-                                "Official Dining Partner",
-                                style: GoogleFonts.outfit(
-                                  fontSize: 13,
-                                  color: AppColors.deepGreen,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // App Icon / Graphic
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightMint,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.emerald.withValues(alpha: 0.3),
+                          width: 2,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.restaurant_menu_rounded,
+                        size: 48,
+                        color: AppColors.deepGreen,
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 20),
+
+                  // Title
+                  Text(
+                    "Welcome Back",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.outfit(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    "Sign in to order canteen meals & skip the waiting line",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.outfit(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Email input
+                  Text(
+                    "Campus Email",
+                    style: GoogleFonts.outfit(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  CustomInput(
+                    controller: _emailController,
+                    hintText: "student@university.edu",
+                    prefixIcon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return "Please enter your email";
+                      }
+                      if (!value.contains("@") || !value.contains(".")) {
+                        return "Please enter a valid email";
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Password input
+                  Text(
+                    "Password",
+                    style: GoogleFonts.outfit(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  CustomInput(
+                    controller: _passwordController,
+                    hintText: "Enter your password",
+                    prefixIcon: Icons.lock_outline_rounded,
+                    obsecure: _obscureText,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureText
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: AppColors.textSecondary,
+                        size: 20,
+                      ),
+                      onPressed: () {
+                        setState(() => _obscureText = !_obscureText);
+                      },
+                    ),
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return "Please enter your password";
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Login Button
+                  ElevatedButton(
+                    onPressed: _isLoading ? null : _handleLogin,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.deepGreen,
+                      foregroundColor: AppColors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.white,
+                            ),
+                          )
+                        : Text(
+                            "Sign In",
+                            style: GoogleFonts.outfit(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Link to Sign Up
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        "Don't have an account?",
+                        style: GoogleFonts.outfit(
+                          fontSize: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pushNamed(context, "/signup");
+                        },
+                        child: Text(
+                          "Create one",
+                          style: GoogleFonts.outfit(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
